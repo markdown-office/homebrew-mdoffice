@@ -82,7 +82,8 @@ then
 fi
 
 version="${tag#v}"
-if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+pattern='^[0-9]+\.[0-9]+\.[0-9]+(\+[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?$'
+if [[ ! "${version}" =~ $pattern ]]
 then
   echo "Expected a three-part release version." >&2
   exit 1
@@ -106,16 +107,6 @@ then
       echo "Checking ${manifest_dir} in ${base} returned HTTP ${status}." >&2
       exit 1 ;;
   esac
-
-  # Check before changing any refs or files in the fork.
-  owner="${fork%%/*}"
-  open="$(curl "${curl_options[@]}" "${api}/repos/${fork}/pulls?head=${owner}:${branch}&state=open" \
-    | jq -r '.[0].html_url // ""')"
-  if [[ -n "${open}" ]]
-  then
-    echo "The pull request for ${version} is already open: ${open}"
-    exit 0
-  fi
 fi
 
 name="mdoffice-${version}-windows-x64.exe"
@@ -203,11 +194,35 @@ then
   exit 0
 fi
 
-if [[ -z "${WINGET_TOKEN:-}" ]]
-then
-  echo "::warning::No WinGet write token. The manifest is ready for manual submission."
+manual_submission() {
+  echo "::warning::$1"
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "upload=true" >>"${GITHUB_OUTPUT}"; fi
   exit 0
+}
+
+# Generate first so a failed lookup still leaves files for the artifact step.
+owner="${fork%%/*}"
+query_branch="${branch//+/%2B}"
+open="$(curl "${curl_options[@]}" "${api}/repos/${fork}/pulls?head=${owner}:${query_branch}&state=open" \
+  | jq -r '.[0].html_url // ""')"
+if [[ -n "${open}" ]]
+then
+  for file in "${directory}"/*.yaml
+  do
+    remote="${api}/repos/${fork}/contents/${manifest_dir}/${file##*/}?ref=${query_branch}"
+    sha="$(curl "${curl_options[@]}" "${remote}" | jq -er '.sha')"
+    if [[ "${sha}" != "$(git hash-object --no-filters "${file}")" ]]
+    then
+      manual_submission "Manifest differs from ${open}. Review the corrected artifact before submitting."
+    fi
+  done
+  echo "The pull request for ${version} is already open and current: ${open}"
+  exit 0
+fi
+
+if [[ -z "${WINGET_TOKEN:-}" ]]
+then
+  manual_submission "No WinGet write token. The manifest is ready for manual submission."
 fi
 
 # Both PRs must contain just this version. Starting from the fork works
@@ -252,7 +267,7 @@ do
   # is there, and refuses to write a new one with a hash at all. The version a
   # manifest names is written once, so a file that is already there is a manifest
   # for the same version being corrected rather than a new one.
-  existing="$(curl "${curl_options[@]}" "${api}/repos/${fork}/contents/${path_in_repo}?ref=${branch}" \
+  existing="$(curl "${curl_options[@]}" "${api}/repos/${fork}/contents/${path_in_repo}?ref=${query_branch}" \
     2>/dev/null | jq -r '.sha // ""' || true)"
 
   if [[ -n "${existing}" && "${existing}" != "null" ]]

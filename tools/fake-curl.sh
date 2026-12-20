@@ -110,6 +110,7 @@ case "${method}" in
         fi
         ;;
       */pulls)
+        code="${FIXTURE_PULLS_STATUS:-200}"
         opens=""
 
         while IFS= read -r branch
@@ -130,7 +131,7 @@ case "${method}" in
           body='[{"type":"file"}]'
         elif grep -qxF "${name}" "${state}/files"
         then
-          body='{"sha":"the-file"}'
+          body="$(jq -n --arg sha "$(cat "${state}/${name##*/}.sha")" '{sha:$sha}')"
         else
           code="404"
           body="${NOT_FOUND}"
@@ -180,6 +181,7 @@ case "${method}" in
     case "${path}" in
       */contents/*)
         printf '%s\n' "${path##*/contents/}" >>"${state}/files"
+        printf '%s' "${data}" | jq -r .content | base64 -d | git hash-object --stdin >"${state}/${path##*/}.sha"
         body='{"content":{"sha":"the-file"}}'
         ;;
       *)

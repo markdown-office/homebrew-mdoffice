@@ -188,6 +188,12 @@ check "refuses an upstream API failure" "$(outcome_of "${status}")" "failed"
 check "reports the upstream status" "$(count_of "${output}" '403')" "1"
 check "no writes after a failed check" "$([[ -e "${FIXTURE_STATE}/writes" ]] && echo no || echo yes)" "yes"
 
+echo "fork PR lookup unavailable"
+status=0
+output="$(FIXTURE_PULLS_STATUS=403 MDOFFICE_WINGET_OUTPUT="${work}/lookup" "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
+check "reports a failed PR lookup" "$(outcome_of "${status}")" "failed"
+check "leaves all files available for upload" "$(find "${work}/lookup" -name '*.yaml' | grep -c yaml)" "3"
+
 echo "a new release without a fork token"
 status=0
 output="$(MDOFFICE_WINGET_OUTPUT="${work}/fallback" "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
@@ -210,6 +216,7 @@ check "the first run exits without an error" "${status}" "0"
 count="$(count_of "${output}" 'The pull request is')"
 check "the first run opens the pull request" "${count}" "1"
 before="$(cat "${FIXTURE_STATE}/writes")"
+: >"${GITHUB_OUTPUT}"
 
 status=0
 output="$("${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
@@ -217,6 +224,13 @@ check "the second run exits without an error" "${status}" "0"
 count="$(count_of "${output}" 'is already open')"
 check "the second run says the pull request is open" "${count}" "1"
 check "does not write again for an open PR" "$(cat "${FIXTURE_STATE}/writes")" "${before}"
+
+check "no artifact for a current PR" "$(cat "${GITHUB_OUTPUT}")" ""
+printf 'updated executable\n' >"${www}/assets/mdoffice-1.2.3-windows-x64.exe"
+output="$("${root}/tools/update-winget-manifest.sh" 2>&1)"
+check "flags an outdated checksum" "$(count_of "${output}" 'Manifest differs')" "1"
+check "offers corrected files" "$(cat "${GITHUB_OUTPUT}")" "upload=true"
+check "preserves the reviewed branch" "$(cat "${FIXTURE_STATE}/writes")" "${before}"
 
 # Where the files are written in the repository, which is not where they are
 # written on the disk. A manifest lives under `manifests/` in `winget-pkgs`, and

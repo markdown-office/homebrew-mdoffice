@@ -22,7 +22,9 @@ You can also run them from the [Actions tab](https://github.com/markdown-office/
 
 The built-in GitHub token handles read access. When the formula matches or
 Microsoft already has the version, the corresponding job finishes without
-writing anything. The WinGet job also skips an open staging PR.
+writing anything. For an open PR, the jobs compare the proposed files with
+the latest release. A changed checksum produces a warning and corrected
+files for the maintainer to review.
 
 **Without a write token**, a new update appears under **Artifacts** on the
 workflow run. Download `homebrew-formula` and put `mdoffice.rb` in `Formula/`,
@@ -30,6 +32,12 @@ or extract `winget-manifests` under `manifests/` in the
 [WinGet fork](https://github.com/markdown-office/winget-pkgs). Open a pull
 request for the generated files. The warning in the run identifies this
 manual step.
+
+For a new WinGet branch, start from Microsoft’s current `master` or a fork
+commit that is already an ancestor of it. Review the comparison against
+`microsoft/winget-pkgs:master` before submitting. Only the three files under
+`manifests/m/markdown-office/mdoffice/<version>/` should appear. An artifact
+contains the files but cannot check which branch you put them on.
 
 ## Optional automatic pull requests
 
