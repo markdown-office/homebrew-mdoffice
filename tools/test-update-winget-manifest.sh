@@ -8,7 +8,7 @@
 # pull requests.
 #
 # The release is served over a directory that holds the files a release would
-# hold, and the GitHub API is served by `tools/fake-github-api.py`, which
+# hold, and the GitHub API is served by `tools/fake-curl.sh`, which
 # answers the endpoints the script calls and refuses the ones that can only be
 # used once — as GitHub does. A path that is not there is a 404, which is what
 # the GitHub API answers for a repository without a release.
@@ -63,6 +63,9 @@ cp "${root}/tools/fake-curl.sh" "${work}/bin/curl"
 chmod +x "${work}/bin/curl"
 export PATH="${work}/bin:${PATH}"
 export FIXTURE_STATE="${work}/state"
+export GITHUB_TOKEN=fixture-read
+export GITHUB_OUTPUT="${work}/outputs"
+unset WINGET_TOKEN MDOFFICE_WINGET_SUBMIT
 
 export MDOFFICE_API="${api}"
 export MDOFFICE_REPO="markdown-office/mdoffice"
@@ -171,17 +174,63 @@ JSON
 
 export MDOFFICE_WINGET_SUBMIT="true"
 
+echo "Microsoft already has the release"
+status=0
+output="$(FIXTURE_UPSTREAM_STATUS=200 "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
+check "succeeds without write access" "${status}" "0"
+check "recognises the published manifest" "$(count_of "${output}" 'already published')" "1"
+check "leaves the fork alone" "$([[ -e "${FIXTURE_STATE}/writes" ]] && echo no || echo yes)" "yes"
+
+echo "the upstream check fails"
+status=0
+output="$(FIXTURE_UPSTREAM_STATUS=403 "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
+check "refuses an upstream API failure" "$(outcome_of "${status}")" "failed"
+check "reports the upstream status" "$(count_of "${output}" '403')" "1"
+check "no writes after a failed check" "$([[ -e "${FIXTURE_STATE}/writes" ]] && echo no || echo yes)" "yes"
+
+echo "fork PR lookup unavailable"
+status=0
+output="$(FIXTURE_PULLS_STATUS=403 MDOFFICE_WINGET_OUTPUT="${work}/lookup" "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
+check "reports a failed PR lookup" "$(outcome_of "${status}")" "failed"
+check "leaves all files available for upload" "$(find "${work}/lookup" -name '*.yaml' | grep -c yaml)" "3"
+
+echo "a new release without a fork token"
+status=0
+output="$(MDOFFICE_WINGET_OUTPUT="${work}/fallback" "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
+check "succeeds with a manual submission" "${status}" "0"
+check "warns that a pull request was not opened" "$(count_of "${output}" '::warning::')" "1"
+check "requests an artifact only for a new version" "$(cat "${GITHUB_OUTPUT}")" "upload=true"
+check "prepares all three manifests" "$(find "${work}/fallback" -name '*.yaml' | grep -c yaml)" "3"
+check "never uses the read token to write" "$([[ -e "${FIXTURE_STATE}/writes" ]] && echo no || echo yes)" "yes"
+
+export WINGET_TOKEN=fixture-write
+echo "a fork with unrelated changes"
+status=0
+output="$(FIXTURE_COMPARISON=diverged "${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
+check "refuses to submit unrelated changes" "$(outcome_of "${status}")" "failed"
+check "leaves a divergent fork alone" "$([[ -e "${FIXTURE_STATE}/writes" ]] && echo no || echo yes)" "yes"
+
 status=0
 output="$("${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
 check "the first run exits without an error" "${status}" "0"
 count="$(count_of "${output}" 'The pull request is')"
 check "the first run opens the pull request" "${count}" "1"
+before="$(cat "${FIXTURE_STATE}/writes")"
+: >"${GITHUB_OUTPUT}"
 
 status=0
 output="$("${root}/tools/update-winget-manifest.sh" 2>&1)" || status=$?
 check "the second run exits without an error" "${status}" "0"
 count="$(count_of "${output}" 'is already open')"
 check "the second run says the pull request is open" "${count}" "1"
+check "does not write again for an open PR" "$(cat "${FIXTURE_STATE}/writes")" "${before}"
+
+check "no artifact for a current PR" "$(cat "${GITHUB_OUTPUT}")" ""
+printf 'updated executable\n' >"${www}/assets/mdoffice-1.2.3-windows-x64.exe"
+output="$("${root}/tools/update-winget-manifest.sh" 2>&1)"
+check "flags an outdated checksum" "$(count_of "${output}" 'Manifest differs')" "1"
+check "offers corrected files" "$(cat "${GITHUB_OUTPUT}")" "upload=true"
+check "preserves the reviewed branch" "$(cat "${FIXTURE_STATE}/writes")" "${before}"
 
 # Where the files are written in the repository, which is not where they are
 # written on the disk. A manifest lives under `manifests/` in `winget-pkgs`, and
@@ -208,18 +257,9 @@ check "names the branch for the package and the version" \
 check "names the branch with no directory in it" \
   "$([[ "${branch_name}" == */* ]] && echo yes || echo no)" "no"
 
-# Where the branch starts. The submission is measured against the base's
-# master, and the fork's master holds the manifests of the versions proposed
-# before and not yet merged — a branch cut from there carries them along, and
-# the submission then holds two versions where the validator wants one.
 branch_sha="$(awk '{print $2}' "${FIXTURE_STATE}/refs" | head -1)"
-check "cuts the branch from the base's master" \
-  "${branch_sha}" "the-head-of-the-base"
-
-# The fork's master is moved to the base's master, so that the pull request
-# opened against it shows the manifest and nothing else.
-check "moves the fork's master to the base's master" \
-  "$(cat "${FIXTURE_STATE}/fork-master")" "the-head-of-the-base"
+check "starts at the verified common ancestor" "${branch_sha}" "the-head-of-the-fork"
+check "never updates master" "$(count_of "${before}" 'heads/master')" "0"
 
 if [[ "${failures}" -ne 0 ]]
 then

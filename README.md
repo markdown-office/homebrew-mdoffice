@@ -9,47 +9,55 @@ brew tap markdown-office/mdoffice
 brew install mdoffice
 ```
 
-## The formula is written from the release
+## Keeping the packages up to date
 
-The formula in `Formula/mdoffice.rb` is the release's own assets: the URL of the
-file for the machine the formula is installed on, and its SHA-256. The checksum
-is computed from the download and compared with the release's `SHA256SUMS`
-before the formula is written, so a release whose sums file disagrees with its
-assets is refused rather than installed.
+Every day, two GitHub Actions workflows check the latest public
+[`mdoffice` release](https://github.com/markdown-office/mdoffice/releases/latest).
+You can also run them from the [Actions tab](https://github.com/markdown-office/homebrew-mdoffice/actions).
 
-The tap updates itself. `.github/workflows/update-formula.yml` asks GitHub for
-the latest `markdown-office/mdoffice` release, downloads the assets, computes
-their checksums, writes the formula and opens a pull request with it. It opens
-one only when the formula says something different from the release, and it
-merges nothing: a person reads the pull request and merges it.
+| Workflow | Schedule | What it prepares |
+| --- | --- | --- |
+| [Homebrew](.github/workflows/update-formula.yml) | 04:23 UTC | `Formula/mdoffice.rb` with the macOS and Linux downloads and checksums |
+| [WinGet](.github/workflows/update-winget.yml) | 04:41 UTC | Three YAML files for the Windows x64 executable |
 
-Run it by hand from the Actions tab, or wait for the daily run at 04:23 UTC.
-The script needs `curl` and `jq`; the runner has both.
+The built-in GitHub token handles read access. When the formula matches or
+Microsoft already has the version, the corresponding job finishes without
+writing anything. For an open PR, the jobs compare the proposed files with
+the latest release. A changed checksum produces a warning and corrected
+files for the maintainer to review.
 
-## Windows
+**Without a write token**, a new update appears under **Artifacts** on the
+workflow run. Download `homebrew-formula` and put `mdoffice.rb` in `Formula/`,
+or extract `winget-manifests` under `manifests/` in the
+[WinGet fork](https://github.com/markdown-office/winget-pkgs). Open a pull
+request for the generated files. The warning in the run identifies this
+manual step.
 
-Windows is not in this tap. It is in
-[`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs), and this
-repository writes the manifest for it: `.github/workflows/update-winget.yml`
-asks for the same release, writes the three files a `winget` manifest is made
-of, and opens a pull request against the fork at
-[`markdown-office/winget-pkgs`](https://github.com/markdown-office/winget-pkgs).
-It merges nothing, for the same reason the formula's pull request is not merged.
+For a new WinGet branch, start from Microsoft’s current `master` or a fork
+commit that is already an ancestor of it. Review the comparison against
+`microsoft/winget-pkgs:master` before submitting. Only the three files under
+`manifests/m/markdown-office/mdoffice/<version>/` should appear. An artifact
+contains the files but cannot check which branch you put them on.
 
-The fork is the organisation's, so that the manifest and the pull request that
-carries it are under the same name as the package. The pull request against
-`microsoft/winget-pkgs` itself is opened from that fork, by a person — the
-workflow stops at the fork, where the manifest is reviewed.
+## Optional automatic pull requests
 
-That workflow needs a token of its own — `WINGET_TOKEN`, a personal access
-token with write access to the fork — because this repository's own token is
-good for this repository and not for the fork. The workflow says so when it is
-not set, rather than failing later as an authentication error.
+To have the jobs open pull requests for you, a maintainer can configure one
+[fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
 
-The manifest is written through the API rather than by pushing to a clone:
-`winget-pkgs` holds a manifest for every package there is, and cloning it to
-add three files is a large thing to do for three files.
+1. Choose `markdown-office` as the resource owner and set an expiration date.
+2. Select only `homebrew-mdoffice` and `winget-pkgs` in that organization.
+3. Give **Contents** and **Pull requests** read and write access.
+4. Save the token as `DISTRIBUTION_TOKEN` in this tap’s
+   [Actions secrets](https://github.com/markdown-office/homebrew-mdoffice/settings/secrets/actions).
+   Renew it before it expires. A separate `WINGET_TOKEN`, if configured, takes
+   precedence for the fork.
 
+The Homebrew PR targets this tap. WinGet stages the manifest in the
+organization’s fork. A maintainer reviews the branch and submits it to
+[Microsoft](https://github.com/microsoft/winget-pkgs). Keep the branch until
+Microsoft has merged the update, then close the staging PR. The workflow
+stops if the fork’s default branch contains changes absent from Microsoft’s
+branch. Neither job merges pull requests.
 
 ## The release assets
 

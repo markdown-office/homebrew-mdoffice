@@ -22,7 +22,7 @@ mkdir -p "${state}"
 # What GitHub answers with when it has nothing.
 NOT_FOUND='{"message":"Not Found"}'
 
-for remembered in refs pulls files fork-master
+for remembered in refs pulls files
 do
   touch "${state}/${remembered}"
 done
@@ -33,6 +33,7 @@ method="GET"
 data=""
 url=""
 fail="no"
+authorization=""
 
 while [[ $# -gt 0 ]]
 do
@@ -41,7 +42,10 @@ do
     --write-out) write_out="$2"; shift 2 ;;
     --request) method="$2"; shift 2 ;;
     --data) data="$2"; shift 2 ;;
-    --header|--max-redirs|--retry) shift 2 ;;
+    --header)
+      if [[ "$2" == "Authorization: Bearer "* ]]; then authorization="${2#Authorization: Bearer }"; fi
+      shift 2 ;;
+    --max-redirs|--retry) shift 2 ;;
     --fail) fail="yes"; shift ;;
     --silent|--show-error|--location) shift ;;
     *) url="$1"; shift ;;
@@ -50,6 +54,7 @@ done
 
 if [[ "${url}" == file://* ]]
 then
+  if [[ -n "${authorization}" ]]; then echo "Asset request included credentials" >&2; exit 1; fi
   if [[ -n "${output}" ]]
   then
     cp "${url#file://}" "${output}"
@@ -66,6 +71,15 @@ path="${path%%\?*}"
 body=""
 code="200"
 
+if [[ "${method}" != GET ]]
+then
+  printf '%s %s\n' "${method}" "${path}" >>"${state}/writes"
+  if [[ "${authorization}" != fixture-write ]]; then exit 1; fi
+elif [[ "${path}" == */releases/latest || "${path}" == "repos/${MDOFFICE_WINGET_BASE}/"* ]]
+then
+  if [[ "${authorization}" != fixture-read ]]; then exit 1; fi
+fi
+
 case "${method}" in
   GET)
     case "${path}" in
@@ -78,20 +92,16 @@ case "${method}" in
           body="${NOT_FOUND}"
         fi
         ;;
+      */compare/the-head-of-the-fork...master)
+        body="{\"status\":\"${FIXTURE_COMPARISON:-ahead}\"}"
+        ;;
       */git/ref/heads/master)
-        # The base's master and the fork's master are different commits, which
-        # is what makes the difference between them visible.
-        if [[ "${path}" == "repos/${MDOFFICE_WINGET_BASE}/git/ref/heads/master" ]]
-        then
-          body='{"object":{"sha":"the-head-of-the-base"}}'
-        else
-          body='{"object":{"sha":"the-head-of-the-fork"}}'
-        fi
+        body='{"object":{"sha":"the-head-of-the-fork"}}'
         ;;
       */git/ref/heads/*)
         branch="${path##*/git/ref/heads/}"
 
-        if grep -qF "^${branch} " "${state}/refs"
+        if grep -qF "${branch} " "${state}/refs"
         then
           body='{"object":{"sha":"the-branch"}}'
         else
@@ -100,6 +110,7 @@ case "${method}" in
         fi
         ;;
       */pulls)
+        code="${FIXTURE_PULLS_STATUS:-200}"
         opens=""
 
         while IFS= read -r branch
@@ -114,9 +125,13 @@ case "${method}" in
       */contents/*)
         name="${path##*/contents/}"
 
-        if grep -qxF "${name}" "${state}/files"
+        if [[ "${path}" == "repos/${MDOFFICE_WINGET_BASE}/"* ]]
         then
-          body='{"sha":"the-file"}'
+          code="${FIXTURE_UPSTREAM_STATUS:-404}"
+          body='[{"type":"file"}]'
+        elif grep -qxF "${name}" "${state}/files"
+        then
+          body="$(jq -n --arg sha "$(cat "${state}/${name##*/}.sha")" '{sha:$sha}')"
         else
           code="404"
           body="${NOT_FOUND}"
@@ -135,7 +150,7 @@ case "${method}" in
         branch="${ref#refs/heads/}"
         sha="$(printf '%s' "${data}" | jq -r '.sha // ""')"
 
-        if grep -qF "^${branch} " "${state}/refs"
+        if grep -qF "${branch} " "${state}/refs"
         then
           code="422"
           body='{"message":"Reference already exists"}'
@@ -166,6 +181,7 @@ case "${method}" in
     case "${path}" in
       */contents/*)
         printf '%s\n' "${path##*/contents/}" >>"${state}/files"
+        printf '%s' "${data}" | jq -r .content | base64 -d | git hash-object --stdin >"${state}/${path##*/}.sha"
         body='{"content":{"sha":"the-file"}}'
         ;;
       *)
@@ -174,19 +190,7 @@ case "${method}" in
         ;;
     esac
     ;;
-  PATCH)
-    case "${path}" in
-      */git/refs/heads/master)
-        sha="$(printf '%s' "${data}" | jq -r '.sha // ""')"
-        printf '%s\n' "${sha}" >"${state}/fork-master"
-        body="{\"ref\":\"refs/heads/master\",\"object\":{\"sha\":\"${sha}\"}}"
-        ;;
-      *)
-        code="404"
-        body="${NOT_FOUND}"
-        ;;
-    esac
-    ;;
+
   *)
     code="404"
     body="${NOT_FOUND}"

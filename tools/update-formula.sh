@@ -32,8 +32,8 @@ output="${MDOFFICE_OUTPUT:-${formula}}"
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 
-curl_options=(--silent --show-error --fail --location --retry 3
-  --header "Accept: application/vnd.github+json")
+download_options=(--silent --show-error --fail --location --retry 3)
+curl_options=("${download_options[@]}" --header "Accept: application/vnd.github+json")
 if [[ -n "${GITHUB_TOKEN:-}" ]]
 then
   curl_options+=(--header "Authorization: Bearer ${GITHUB_TOKEN}")
@@ -83,7 +83,7 @@ resolve_asset() {
     exit 1
   fi
 
-  if ! curl "${curl_options[@]}" --output "${work}/${name}" "${url}"
+  if ! curl "${download_options[@]}" --output "${work}/${name}" "${url}"
   then
     echo "Could not download ${url}" >&2
     exit 1
@@ -133,7 +133,7 @@ echo "The latest release of ${repo} is ${tag}."
 sums_url="$(asset_url "SHA256SUMS")"
 if [[ -n "${sums_url}" ]]
 then
-  curl "${curl_options[@]}" --output "${work}/SHA256SUMS" "${sums_url}"
+  curl "${download_options[@]}" --output "${work}/SHA256SUMS" "${sums_url}"
 else
   echo "The release has no SHA256SUMS; the checksums are computed from the assets."
 fi
