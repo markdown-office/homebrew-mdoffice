@@ -124,6 +124,17 @@ locale_text="$(cat "${locale_manifest}")"
 check "names the package" "$(count_of "${locale_text}" 'PackageIdentifier: markdown-office.mdoffice')" "1"
 check "is a locale manifest" "$(count_of "${locale_text}" 'ManifestType: defaultLocale')" "1"
 
+check_schema() {
+  local file="$1" kind="$2"
+  local header="# yaml-language-server: \$schema=https://aka.ms/winget-manifest.${kind}.1.28.0.schema.json"
+  check "${kind} uses the 1.28 schema" "$(head -n 1 "${file}")" "${header}"
+  check "${kind} declares 1.28" "$(grep -Fx -c 'ManifestVersion: 1.28.0' "${file}" || true)" "1"
+}
+
+check_schema "${version_manifest}" version
+check_schema "${installer_manifest}" installer
+check_schema "${locale_manifest}" defaultLocale
+
 echo "a release without the windows asset"
 cat >"${FIXTURE_STATE}/release.json" <<JSON
 {

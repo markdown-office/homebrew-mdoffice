@@ -35,6 +35,7 @@ fork="${MDOFFICE_WINGET_FORK:-markdown-office/winget-pkgs}"
 submit="${MDOFFICE_WINGET_SUBMIT:-false}"
 
 identifier="markdown-office.mdoffice"
+schema_version="1.28.0"
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
@@ -109,17 +110,17 @@ directory="${output}/m/markdown-office/mdoffice/${version}"
 mkdir -p "${directory}"
 
 cat >"${directory}/${identifier}.yaml" <<YAML
-# yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.${schema_version}.schema.json
 
 PackageIdentifier: ${identifier}
 PackageVersion: ${version}
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.10.0
+ManifestVersion: ${schema_version}
 YAML
 
 cat >"${directory}/${identifier}.installer.yaml" <<YAML
-# yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.${schema_version}.schema.json
 
 PackageIdentifier: ${identifier}
 PackageVersion: ${version}
@@ -132,11 +133,11 @@ Installers:
   InstallerUrl: ${url}
   InstallerSha256: ${checksum}
 ManifestType: installer
-ManifestVersion: 1.10.0
+ManifestVersion: ${schema_version}
 YAML
 
 cat >"${directory}/${identifier}.locale.en-US.yaml" <<YAML
-# yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.${schema_version}.schema.json
 
 PackageIdentifier: ${identifier}
 PackageVersion: ${version}
@@ -157,7 +158,7 @@ Tags:
 - cli
 ReleaseNotesUrl: https://github.com/markdown-office/mdoffice/releases/tag/${tag}
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: ${schema_version}
 YAML
 
 echo "Wrote the manifest for ${version} into ${directory}."
