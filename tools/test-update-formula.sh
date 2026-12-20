@@ -75,7 +75,22 @@ api="http://127.0.0.1:${port}"
 www="${work}/www"
 mkdir -p "${www}/repos/markdown-office/mdoffice/releases" "${www}/assets"
 
-python3 -m http.server "${port}" --bind 127.0.0.1 --directory "${www}" >/dev/null 2>&1 &
+# The release lookup needs authentication on a shared runner. Public downloads
+# must never receive the API credential.
+python3 - "${port}" "${www}" <<'PY' >/dev/null 2>&1 &
+import http.server, os, sys
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        expected = "Bearer fixture-read" if self.path.startswith("/repos/") else None
+        if self.headers.get("Authorization") != expected:
+            self.send_error(403)
+            return
+        super().do_GET()
+
+os.chdir(sys.argv[2])
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+PY
 server_pid=$!
 
 for _ in {1..50}
@@ -88,6 +103,7 @@ do
 done
 
 export MDOFFICE_API="${api}"
+export GITHUB_TOKEN=fixture-read
 export MDOFFICE_REPO="markdown-office/mdoffice"
 export MDOFFICE_FORMULA="${work}/formula.rb"
 export MDOFFICE_OUTPUT="${work}/formula.rb"
@@ -95,6 +111,12 @@ export MDOFFICE_OUTPUT="${work}/formula.rb"
 formula="${work}/formula.rb"
 cp "${root}/Formula/mdoffice.rb" "${formula}"
 placeholder="$(cat "${root}/Formula/mdoffice.rb")"
+
+echo "unauthenticated release request"
+status=0
+output="$(GITHUB_TOKEN='' "${root}/tools/update-formula.sh" 2>&1)" || status=$?
+check "does not mistake an API refusal for a missing release" "$(outcome_of "${status}")" "failed"
+check "reports the HTTP status" "$(count_of "${output}" '403')" "1"
 
 echo "no release"
 status=0
