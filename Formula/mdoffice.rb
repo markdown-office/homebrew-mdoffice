@@ -13,25 +13,25 @@ class Mdoffice < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/markdown-office/mdoffice/releases/download/v0.2.2/mdoffice-0.2.2-macos-arm64"
-      sha256 "a810498d65f324dde86bbd32d6a44506223c82a52c3c48e7d8f5b9e94e7de7b2"
+      url "https://github.com/markdown-office/mdoffice/releases/download/v0.3.0/mdoffice-0.3.0-macos-arm64"
+      sha256 "deb2402d361f87626912d34d17091b251767e521ef99d4accf132fd9ce95d054"
     end
 
     on_intel do
-      url "https://github.com/markdown-office/mdoffice/releases/download/v0.2.2/mdoffice-0.2.2-macos-x86_64"
-      sha256 "ce536a2b05cc52a854d22632f88a0375698c48f622ca3260f60bdc9094da1cb3"
+      url "https://github.com/markdown-office/mdoffice/releases/download/v0.3.0/mdoffice-0.3.0-macos-x86_64"
+      sha256 "f469b81d39f2044451567f7440dbc7b2678ffb6fb60c23764b6df6906647cdc8"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/markdown-office/mdoffice/releases/download/v0.2.2/mdoffice-0.2.2-linux-x86_64"
-      sha256 "4d15580f36767126b4797193095e133811577ba56d2bb34050ca477d8d31ba85"
+      url "https://github.com/markdown-office/mdoffice/releases/download/v0.3.0/mdoffice-0.3.0-linux-x86_64"
+      sha256 "5f575db2978d8c6f1fcc0cd5bd881219e9bd75eaf45247b4cc05f01b160e73ac"
     end
 
     on_arm do
-      url "https://github.com/markdown-office/mdoffice/releases/download/v0.2.2/mdoffice-0.2.2-linux-aarch64"
-      sha256 "f2287f70d0893858e334c610e676f3c996e5ef78c6ddf6fa05cbf587b4561a87"
+      url "https://github.com/markdown-office/mdoffice/releases/download/v0.3.0/mdoffice-0.3.0-linux-aarch64"
+      sha256 "0d1a70fbde8e33122e720105ea0faf0a907f787630672b5d89054e5436ac46d3"
     end
   end
 
